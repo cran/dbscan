@@ -1,11 +1,13 @@
 ---
-title: "Ordering Points With OPTICS"
+title: "OPTICS: Ordering Points With OPTICS"
 author: "Michael Hahsler, Matthew Piekenbrock"
 output:
   rmarkdown::html_vignette:
     toc: true
+bibliography: dbscan.bib
+link-citations: yes
 vignette: >
-  %\VignetteIndexEntry{Ordering Points With OPTICS}
+  %\VignetteIndexEntry{OPTICS: Ordering Points With OPTICS}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -30,11 +32,39 @@ a range of density levels.
 This vignette shows how to create and interpret an OPTICS ordering and how to
 extract flat or hierarchical clusters from it.
 
-## Create an OPTICS ordering
+## The OPTICS algorithm
+
+This implementation of OPTICS in the **dbscan** package [@hahsler2019dbscan] implements the original algorithm as described
+by @ankerst1999optics. OPTICS is an ordering algorithm with methods to
+extract a clustering from the ordering. While using similar concepts as
+DBSCAN, `minPts` in OPTICS has a different effect than in DBSCAN. Since it is
+also used to calculate the reachability distance, larger values will make the
+reachability distance plot smoother. The parameter `eps` is optional. It
+represents an upper limit for the neighborhood size that can be used to reduce
+computational complexity for large data sets. The default `eps = Inf` does not
+limit the neighborhood size and gives the complete reachability structure.
+
+OPTICS calculates reachability distances on the fly and does not need a
+distance matrix. The matrix of all pairwise reachability distances
+`rd(p, o) = max(coredist(p), d(p, o))` can be calculated with `reachdist()`
+(see also `coredist()`), e.g., to inspect or teach the algorithm on small data
+sets.
+
+OPTICS linearly orders the data points such that points which are spatially
+closest become neighbors in the ordering. The closest analog to this ordering
+is the dendrogram in single-link hierarchical clustering. The algorithm also
+calculates the reachability distance for each point. `plot()` produces a
+reachability plot which shows each point's reachability distance between two
+consecutive points where the points are sorted by OPTICS. Valleys represent
+clusters (the deeper the valley, the more dense the cluster) and high points
+indicate points between clusters.
+
+
+## Create and interpret the OPTICS ordering
 
 We generate four compact groups for a small reproducible example.
 
-```{r data}
+```{r data, fig.height=6}
 set.seed(2)
 n <- 400
 x <- cbind(
@@ -42,7 +72,7 @@ x <- cbind(
   y = runif(4, 0, 1) + rnorm(n, sd = 0.1)
 )
 
-plot(x, asp = 1, main = "Example data")
+plot(x, asp = 1, col = 1:4, main = "Example data")
 ```
 
 `optics()` accepts a numeric matrix or data frame. For numeric data it uses
@@ -70,7 +100,7 @@ head(opt$reachdist[opt$order], 10)
 The first reachability distance is undefined because the first point has no
 predecessor. It is stored as `Inf`.
 
-## Read the reachability plot
+### Reachability plot
 
 Plotting an OPTICS object produces a reachability plot. Each vertical bar is
 one observation, arranged in OPTICS order rather than input order.
@@ -84,17 +114,78 @@ deeper valleys represent denser structure. The plot is therefore best read as
 a density landscape, not as a scatter plot or a sequence in the original
 data.
 
-The ordering can also be displayed in the original coordinate space. This is
-mainly useful for understanding the algorithm; the reachability plot is
-usually clearer for real data.
+### The order in the original data space
 
-```{r order}
+The ordering can also be displayed in the original space space. This is
+mainly typically useful for a smaller number of points and to understand 
+what the OPTICS ordering represents.
+
+```{r order, fig.height=6}
 plot(x, col = "grey70", pch = 19, asp = 1, main = "OPTICS order")
 lines(x[opt$order, ], col = "grey40")
 points(x[opt$order[1], , drop = FALSE], pch = 19, col = 2)
 ```
 
-## Choose `minPts`
+The first point is marked red.
+
+### The minimum spanning tree
+
+The optics order is the order in which points are added to the minimum spanning
+tree (MST) using reachability distance. The following code shows the MST
+and labels the first few added objects.
+
+```{r mst, fig.height=6}
+
+o <- mst_order(reachdist(x, minPts = 10))
+
+plot(x, col = "gray", pch = 19, asp = 1, main = "MST")
+segments(x[o$mst[, "from"], 1], x[o$mst[, "from"], 2],
+          x[o$mst[, "to"], 1], x[o$mst[, "to"], 2])
+text(x[o$order[1:5], ], labels = 1:5, pos = 3, col = "red")
+```
+
+### Connection with single-link hierarchical clustering and dendrograms
+
+An OPTICS reachability structure can be represented as a single-link dendrogram. 
+This is often convenient for smaller data sets or for code that works with standard R
+dendrogram objects.
+
+```{r dendrogram}
+dend <- as.dendrogram(opt)
+plot(dend, leaflab = "none", ylab = "Reachability distance", main = "Dendrogram")
+```
+
+
+The MST can also be converted into a single-linkage hierarchy with
+`mst_hclust()`. The leaf order of this hierarchy is the OPTICS order. This
+means that the dendrogram can be shown upside down below the reachability plot.
+Each bar in the reachability plot is directly above its leaf, and the merge
+heights of the dendrogram show how the valleys of the reachability plot are
+joined.
+
+```{r reachability-dendrogram, fig.width=7, fig.height=6}
+layout(matrix(1:2, 2))
+
+# reachability plot
+par(mar = c(0.5, 4, 3, 1))
+plot(opt, xlim = c(0.5, length(opt$order) + 0.5), 
+     xaxs = "i", xaxt = "n", xlab = "")
+
+# upside-down dendrogram with the same x-range
+par(mar = c(3, 4, 0.5, 1))
+plot(as.dendrogram(opt), leaflab = "none",
+     xlim = c(0.5, length(opt$order) + 0.5), 
+     xaxs = "i",
+     ylim = rev(range(opt$reachdist[is.finite(opt$reachdist)])), yaxs = "i",
+     ylab = "Merge height", edgePar = list(lwd = 0.5))
+```
+
+```{r reset-layout, include=FALSE}
+layout(1)
+par(mar = c(5, 4, 4, 2) + 0.1)
+```
+
+## Parameter choice
 
 `minPts` controls the scale at which density is evaluated. It includes the
 point itself, so `minPts = 10` uses the distance to the ninth other nearest
@@ -102,7 +193,6 @@ neighbor for the core-distance calculation. Larger values average over larger
 neighborhoods and generally produce a smoother reachability plot; smaller
 values reveal finer structure but are more sensitive to local variation.
 
-## Considerations for `eps`
 
 OPTICS does not restrict `eps`, the maximum neighborhood radius explored 
 by the algorithm. This is implemented by the default `eps = Inf` and typically 
@@ -149,7 +239,9 @@ Multiple dashed bars in the
 reachability plot indicate undefined distances and usually mean that `eps` is
 too small. The first dashed bar is expected.
 
-## Extract a DBSCAN-like clustering
+## Clustering extraction
+
+### DBSCAN-like clustering
 
 `extractDBSCAN()` cuts the reachability plot at a global threshold `eps_cl`.
 This does not rerun OPTICS, so several thresholds can be explored using the
@@ -167,13 +259,12 @@ The dashed horizontal line is the extraction threshold. Bars are colored by
 cluster; cluster `0` is noise and appears black with the default palette.
 Cluster assignments are stored in original data order.
 
-```{r plot-dbscan}
+```{r plot-dbscan, fig.height=6}
 table(opt_db$cluster)
 
 hullplot(
   x,
   opt_db,
-  asp = 1,
   main = "Clusters extracted at eps_cl = 0.065"
 )
 ```
@@ -192,13 +283,14 @@ Choose `eps_cl <= opt$eps`. A useful threshold crosses stable valleys below
 the peaks that separate them. If a single global cut cannot represent groups
 of differing density, use the Xi extraction described next.
 
-## Extract clusters with the Xi method
+### Xi cluster extraction method
 
 `extractXi()` identifies relative steep-down and steep-up regions in the
 reachability plot. The `xi` value is the minimum relative change in
 reachability used to recognize a boundary. This can find nested clusters and
 clusters at different density levels without selecting one global distance
-threshold.
+threshold. For a discussion of how clusters are extracted from OPTICS plots,
+see also @DBLP:conf/lwa/SchubertG18.
 
 ```{r extract-xi}
 opt_xi <- extractXi(opt, xi = 0.05)
@@ -212,8 +304,8 @@ OPTICS order. These intervals can be nested. The colored line segments below
 the reachability plot show the intervals, while `cluster` contains a convenient
 non-nested labeling in original data order for plotting.
 
-```{r plot-xi}
-hullplot(x, opt_xi, asp = 1, main = "Optics Xi Clusters")
+```{r plot-xi, fig.height=6}
+hullplot(x, opt_xi, main = "Optics Xi Clusters")
 ```
 
 Set `minimum = TRUE` to retain minimal clusters that do not contain other Xi
@@ -224,27 +316,16 @@ needed.
 opt_xi_min <- extractXi(opt, xi = 0.05, minimum = TRUE)
 opt_xi_min
 plot(opt_xi_min)
+```
 
-hullplot(x, opt_xi_min, asp = 1, main = "Optics Xi (minimal clusters)")
+```{r minimum-xi_points, fig.height=6}
+hullplot(x, opt_xi_min, main = "Optics Xi (minimal clusters)")
 ```
 
 The predecessor correction is enabled by default and removes a known artifact
 of the original Xi extraction procedure. It should normally remain enabled.
 
-## Convert the ordering to a dendrogram
 
-An OPTICS reachability structure can be represented as a dendrogram. This is
-often convenient for smaller data sets or for code that works with standard R
-dendrogram objects.
-
-```{r dendrogram}
-dend <- as.dendrogram(opt)
-plot(dend, leaflab = "none", ylab = "Reachability distance")
-```
-
-Conversion requires a complete reachability structure. If OPTICS was run with
-an `eps` that is too small, rerun it with a larger value or the default before
-converting.
 
 ## Predict labels for new observations
 
@@ -266,7 +347,7 @@ A new observation receives the label of its nearest non-noise training point
 within `eps_cl`; otherwise it is labeled `0`. Apply the same transformations
 used for the training data to new observations.
 
-## Use another distance measure
+## Using non-Euclidean distances
 
 To use a distance other than Euclidean distance, calculate a `dist` object and
 pass it to `optics()`. This uses the supplied pairwise distances rather than
@@ -283,15 +364,3 @@ because distances from new observations to the training data are not stored in
 the `dist` object.
 
 ## References
-
-Ankerst, M., Breunig, M. M., Kriegel, H.-P., and Sander, J. (1999).
-OPTICS: Ordering Points To Identify the Clustering Structure. *Proceedings of
-the 1999 ACM SIGMOD International Conference on Management of Data*, 49--60.
-[doi:10.1145/304181.304187](https://doi.org/10.1145/304181.304187).
-
-Schubert, E. and Gertz, M. (2018). Improving the Cluster Structure Extracted
-from OPTICS Plots. *Lernen, Wissen, Daten, Analysen (LWDA 2018)*, 318--329.
-
-Hahsler, M., Piekenbrock, M., and Doran, D. (2019). dbscan: Fast Density-Based
-Clustering with R. *Journal of Statistical Software*, 91(1), 1--30.
-[doi:10.18637/jss.v091.i01](https://doi.org/10.18637/jss.v091.i01).

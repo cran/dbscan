@@ -7,7 +7,7 @@ knitr::opts_chunk$set(
 )
 library(dbscan)
 
-## ----data---------------------------------------------------------------------
+## ----data, fig.height=6-------------------------------------------------------
 data("moons")
 x <- as.matrix(moons)
 rownames(x) <- paste0("p", seq_len(nrow(x)))
@@ -33,7 +33,7 @@ data.frame(
 knn_adj <- adjacencylist(knn5)
 knn_adj[1:3]
 
-## ----plot-knn-----------------------------------------------------------------
+## ----plot-knn, fig.height=6---------------------------------------------------
 plot(knn5, x, asp = 1, cex = .5, main = "5-nearest-neighbor graph")
 
 ## ----reduce-knn---------------------------------------------------------------
@@ -53,7 +53,7 @@ query_knn <- kNN(x, k = 4, query = query)
 query_knn$id
 query_knn$dist
 
-## ----plot-query---------------------------------------------------------------
+## ----plot-query, fig.height=6-------------------------------------------------
 plot(query_knn, x, col = "grey", asp = 1, main = "Neighbors of query points")
 points(query, pch = 4, lwd = 2, cex = 1.3)
 symbols(query[1,1], query[1,2], circles = query_knn$dist[1,4], 
@@ -73,7 +73,7 @@ summary(lengths(fr$id))
 identical(adjacencylist(fr), fr$id)
 which(lengths(fr$id) == 0L)
 
-## ----plot-frnn----------------------------------------------------------------
+## ----plot-frnn, fig.height=6--------------------------------------------------
 plot(fr, x, pch = 19, asp = 1, cex = .5,
      main = "Fixed-radius graph (eps = 0.25)")
 
@@ -140,7 +140,7 @@ c(
   components_mutual = length(unique(comp_mutual))
 )
 
-## ----components-frnn----------------------------------------------------------
+## ----components-frnn, fig.height=6--------------------------------------------
 fr_comp <- comps(fr)
 table(fr_comp)
 

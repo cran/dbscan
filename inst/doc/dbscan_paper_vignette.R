@@ -141,4 +141,4 @@ dend
 ###################################################
 ### code chunk number 21: opticsDendrogram
 ###################################################
-plot(dend, ylab = "Reachability dist.", leaflab = "none")
+plot(dend, ylab = "Reachability distance", leaflab = "none")

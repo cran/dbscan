@@ -39,7 +39,7 @@ reachability structure. \code{NULL} is treated as \code{Inf}. See details.}
 core distance of a point is the distance to its (\code{minPts - 1})-th nearest
 neighbor (\code{minPts} includes the point itself). It is used to calculate the
 reachability distances and controls the smoothness of the reachability
-plot. Default is 5 points.}
+plot. The default of 5 is a common starting point.}
 
 \item{...}{additional arguments are passed on to fixed-radius nearest
 neighbor search algorithm. See \code{\link[=frNN]{frNN()}} for details on how to
@@ -107,6 +107,12 @@ an upper limit for the neighborhood size that can be used to reduce
 computational complexity for large data sets. The default \code{eps = Inf} does
 not limit the neighborhood size and gives the complete reachability
 structure.
+
+OPTICS calculates reachability distances on the fly and does not need a
+distance matrix. The matrix of all pairwise reachability distances
+\code{rd(p, o) = max(coredist(p), d(p, o))} can be calculated with \code{\link[=reachdist]{reachdist()}}
+(see also \code{\link[=coredist]{coredist()}}), e.g., to inspect or teach the algorithm on
+small data sets.
 
 OPTICS linearly orders the data points such that points which are spatially
 closest become neighbors in the ordering. The closest analog to this
@@ -215,25 +221,45 @@ plot(res)
 plot(x, col = "grey", pch = 19, asp = 1)
 polygon(x[res$order, ])
 
+### The MST as a single-linkage hierarchy has the OPTICS order as its leaf
+### order. It can be shown upside down below the reachability plot.
+hc <- mst_hclust(reachdist(x, minPts = 10))
+n <- nrow(x)
+
+layout(matrix(1:2, 2))
+par(mar = c(0.5, 4, 3, 1))
+plot(res, xlim = c(0.5, n + 0.5), xaxs = "i", xaxt = "n", xlab = "")
+par(mar = c(3, 4, 0.5, 1))
+plot(as.dendrogram(hc), leaflab = "none",
+     xlim = c(0.5, n + 0.5), xaxs = "i",
+     ylim = c(max(hc$height), 0), yaxs = "i", ylab = "Merge height",
+     edgePar = list(lwd = 0.5))
+
+# reset the plot layout
+layout(1)
+par(mar = c(5, 4, 4, 2) + 0.1)
+
 ### extract a DBSCAN clustering by cutting the reachability plot at eps_cl
 res <- extractDBSCAN(res, eps_cl = .065)
 res
 
 plot(res)  ## black is noise
-hullplot(x, res, asp = 1)
+plot(res, lwd = 2, lend = 0)
+
+hullplot(x, res)
 
 ### re-cut at a higher eps threshold
 res <- extractDBSCAN(res, eps_cl = .07)
 res
 plot(res)
-hullplot(x, res, asp = 1)
+hullplot(x, res)
 
 ### extract hierarchical clustering of varying density using the Xi method
 res <- extractXi(res, xi = 0.01)
 res
 
-plot(res)
-hullplot(x, res, asp = 1)
+plot(res, lwd =2)
+hullplot(x, res)
 
 # Xi cluster structure
 res$clusters_xi
@@ -258,13 +284,15 @@ Extracted from OPTICS Plots. In \emph{Lernen, Wissen, Daten, Analysen (LWDA 2018
 pp. 318-329.
 }
 \seealso{
-\link{reachability}, \code{\link[=dbscan]{dbscan()}}, \code{\link[=hdbscan]{hdbscan()}}.
+\link{reachability}, \code{\link[=coredist]{coredist()}}, \code{\link[=reachdist]{reachdist()}}, \code{\link[=dbscan]{dbscan()}}, \code{\link[=hdbscan]{hdbscan()}}, \code{\link[=mrdist]{mrdist()}}.
 
 Other clustering functions:
+\code{\link[=coredist]{coredist()}},
 \code{\link[=dbscan]{dbscan()}},
 \code{\link[=extractFOSC]{extractFOSC()}},
 \code{\link[=hdbscan]{hdbscan()}},
 \code{\link[=jpclust]{jpclust()}},
+\code{\link[=leader]{leader()}},
 \code{\link[=ncluster]{ncluster()}},
 \code{\link[=sNNclust]{sNNclust()}}
 }

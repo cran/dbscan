@@ -34,6 +34,8 @@
 #' `kNNdistplot()` also a range of values for `k` or `minPts` can be specified.
 #' @param minPts to use a k-NN plot to determine a suitable `eps` value for [dbscan()],
 #'    `minPts` used in dbscan can be specified and will set `k = minPts - 1`.
+#'    It is only used if `k` is missing. The default of 5 is a common starting
+#'    point.
 #' @param all should a matrix with the distances to all k nearest neighbors be
 #' returned?
 #' @param type,xlab,ylab plot type and axis labels for `kNNdistplot()`. The
@@ -87,20 +89,16 @@ kNNdist <- function(x, k, all = FALSE, ...) {
 
 #' @rdname kNNdist
 #' @export
-kNNdistplot <- function(x, k, minPts, type = "l",
+kNNdistplot <- function(x, k, minPts = 5, type = "l",
                         xlab = NULL, ylab = NULL,
                         kNNdist_param = NULL, ...) {
-  if (missing(k) && missing(minPts))
-    stop("k or minPts need to be specified.")
   if (missing(k))
     k <- minPts - 1
 
-  if (is.null(xlab))
-    xlab <- "Points sorted by distance"
+  xlab <- xlab %||% "Points sorted by distance"
 
   if (length(k) == 1) {
-    if (is.null(ylab))
-      ylab <- paste0(k, "-NN distances")
+    ylab <- ylab %||% paste0(k, "-NN distances")
 
     kNNd <- sort(do.call(kNNdist, c(list(x, k), as.list(kNNdist_param))))
     graphics::plot.default(
@@ -112,8 +110,7 @@ kNNdistplot <- function(x, k, minPts, type = "l",
     )
 
   } else {
-    if (is.null(ylab))
-      ylab <- paste0("k-NN distances for k={", paste(k, collapse = ","),"}")
+    ylab <- ylab %||% paste0("k-NN distances for k={", paste(k, collapse = ","), "}")
     knnds <- vapply(k, function(i)
       sort(do.call(kNNdist, c(list(x, i), as.list(kNNdist_param)))),
       numeric(nrow(as.matrix(x))))

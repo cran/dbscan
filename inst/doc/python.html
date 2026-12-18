@@ -144,6 +144,28 @@ code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; }
 
 
 
+<style type="text/css">
+
+div.csl-bib-body { }
+div.csl-entry {
+clear: both;
+}
+.hanging div.csl-entry {
+margin-left:2em;
+text-indent:-2em;
+}
+div.csl-left-margin {
+min-width:2em;
+float:left;
+}
+div.csl-right-inline {
+margin-left:2em;
+padding-left:1em;
+}
+div.csl-indent {
+margin-left: 2em;
+}
+</style>
 
 <style type="text/css">body {
 background-color: #fff;
@@ -342,9 +364,10 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 
 
 
-<p>R, the R package <strong>dbscan</strong>, and the Python package
-<strong>rpy2</strong> need to be installed. The following example reads
-the iris data and calls the R implementation of DBSCAN from Python.</p>
+<p>R, the R package <strong>dbscan</strong> <span class="citation">(<a href="#ref-hahsler2019dbscan">Hahsler, Piekenbrock, and Doran
+2019</a>)</span>, and the Python package <strong>rpy2</strong> need to
+be installed. The following example reads the iris data and calls the R
+implementation of DBSCAN from Python.</p>
 <p>The Python chunks are not run during a normal package build. To
 execute them while rendering this vignette, set the environment variable
 <code>DBSCAN_RUN_PYTHON_VIGNETTE=true</code>. The first run uses
@@ -381,6 +404,17 @@ Python chunks run in one shared session.</p>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>labels</span></code></pre></div>
 <p>Cluster label <code>0</code> identifies noise; positive integers
 identify clusters.</p>
+<div id="references" class="section level2 unnumbered">
+<h2 class="unnumbered">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent">
+<div id="ref-hahsler2019dbscan" class="csl-entry">
+Hahsler, Michael, Matthew Piekenbrock, and Derek Doran. 2019.
+<span>“<span class="nocase">dbscan</span>: Fast Density-Based Clustering
+with <span>R</span>.”</span> <em>Journal of Statistical Software</em> 91
+(1): 1–30. <a href="https://doi.org/10.18637/jss.v091.i01">https://doi.org/10.18637/jss.v091.i01</a>.
+</div>
+</div>
+</div>
 
 
 

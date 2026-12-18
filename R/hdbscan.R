@@ -48,29 +48,15 @@
 #'
 #' ## Core and mutual reachability distances
 #'
-#' These can be calculated using the following two exposed functions:
-#'
-#' * `coredist()`: The core distance is defined for each point as
-#' the distance to the (`minPts - 1`)-th nearest neighbor.
-#' It produces a density estimate where larger values for `minPts` lead to
-#' larger and smoother estimates. The core distance is
-#  calculated using [`kNNdist()`] with `k = minPts -1`.
-#' For matrix data, a fast k-d tree based on Euclidean distance is used.
-#' Additional parameters to `coredist()` are passed on to `kNNdist()`. A
-#' core distance vector is returned.
-#'
-#' * `mrdist()`: The mutual reachability distance is defined between two points as
-#' `mrd(a, b) = max(coredist(a), coredist(b), dist(a, b))`.
-#' It has the effect of increasing distances in low density areas, separating
-#' clusters better.
-#'
-#' To use non-Euclidean distances, the call `hdbscan()`, `coredist()`,
-#' or `mrdist()` with a precomputed distance matrix.
-#'
+#' HDBSCAN* replaces the distance between two points with their mutual
+#' reachability distance, which increases distances in low density areas and
+#' separates clusters better. The core distance and mutual reachability
+#' distance can be calculated with [coredist()] and [mrdist()]. To use
+#' non-Euclidean distances, call `hdbscan()` with a precomputed distance matrix.
 #'
 #' ## Minimum spanning tree construction
 #'
-#' [`mst_dist()`] constructs a MST from a data from the mutual
+#' [`mst_hclust()`] constructs a MST from a data from the mutual
 #' reachability distance matrix. Since distance matrices
 #' are of size \eqn{O(n^2)} and thus can become very large,
 #' [`mst_mrdist()`] is also provides which directly constructs the MST from
@@ -83,12 +69,20 @@
 #'
 #' The MST is pruned using stability and clusters are extracted
 #' in the unsupervised version implemented in [`extractFOSC()`].
-#' Because one `minPts` value sets both the density smoothing and the minimum
-#' cluster size in HDBSCAN, using a different minimum cluster size
-#' requires an explicit call to [extractFOSC()] with the new `minPts`,
+#' Stability is the excess-of-mass measure defined for HDBSCAN*.
+#' In the cluster tree, a child cluster replaces its parent only if the
+#' children's combined stability is larger than the parent's, so
+#' long-lived, high-mass clusters are favored.
+#'
+#' The original HDBSCAN algorithm uses one `minPts` value sets both the density
+#' smoothing and the minimum
+#' cluster size.
+#' The user can specify a different cluster size via `min_cluster_size`
+#' or call [extractFOSC()] with the new `minPts`,
 #' e.g., `extractFOSC(res, minPts = 20)`. This keeps the
-#' density estimates using the original `minPts`and the hierarchy of `res`,
-#' but recomputed stability and cluster extraction using the new `minPts` value.
+#' density estimates using the original `minPts` and the hierarchy of `res`,
+#' but recomputed stability and cluster extraction using the new `minPts` value
+#' for the minimum cluster size.
 #'
 #'
 #' ## HDBSCAN* and DBSCAN*
@@ -115,6 +109,27 @@
 #' need to be merged, while still being able to extract clusters
 #' of variable densities at higher levels.
 #'
+#' ## Condensed tree plot
+#'
+#' `plot()` draws the condensed tree: the simplified cluster hierarchy as a
+#' dendrogram where each cluster is drawn as a shaded bar.
+#'
+#' * **Width** shows the number of points that are still in the cluster at that
+#'   height. A bar is widest where the cluster is born and gets narrower as
+#'   points leave the cluster as noise or split off into child clusters.
+#'   The widths can be rescaled with `scale`.
+#' * **Color** shows the same number as the width: the number of points in the
+#'   cluster at that height. The colors are picked continuously from the
+#'   `gradient` (first color for 0 points, last color for all points in the
+#'   data set), so the color of a bar
+#'   changes along the bar as points leave the cluster. A color bar at the
+#'   right side of the plot (`colorbar = TRUE`) maps the colors to the number
+#'   of points.
+#' * The **y-axis** shows the distance `eps` (mutual reachability distance) at
+#'   which clusters split or lose points, or with `yscale = "lambda"`, its
+#'   inverse \eqn{\lambda = 1/\epsilon}. Larger \eqn{\lambda} values mean
+#'   higher density.
+#'
 #' ## Cluster membership prediction for new points
 #'
 #' * `predict()` assigns each new data point to the same cluster as the nearest point
@@ -137,12 +152,14 @@
 #'
 #' @param x a data matrix (Euclidean distances are used) or a [dist] object
 #' calculated with an arbitrary distance metric.
-#' @param minPts integer; Main parameter to control density estimate smoothing
-#'   and the minimum clusters size. See details. For `mrdist()` (and
-#'   [mst_mrdist()]) it can be omitted if `coredist` is specified.
+#' @param minPts integer; Main parameter to control density estimate smoothing.
+#' The default of 5 is a common starting point.
+#' @param min_cluster_size integer; The minimum clusters size used for stability
+#'   calculation. HDBSCAN* uses `min_cluster_size=minPts`, but
+#'   it can be decoupled for better results. See Details Section.
 #' @param cluster_selection_epsilon double; a distance threshold below which
 #'  no clusters should be selected (see Malzer & Baum 2020). The threshold is
-#'  specified in mutual reachability distance (see `mrdist()`). The default of
+#'  specified in mutual reachability distance (see [mrdist()]). The default of
 #'  0.0 means this feature is not used.
 #' @param gen_hdbscan_tree logical; should the robust single linkage tree be
 #' explicitly computed (see cluster tree in Chaudhuri et al, 2010).
@@ -150,14 +167,20 @@
 #' explicitly computed (see Campello et al, 2013).
 #' @param verbose report progress.
 #' @param ...  additional arguments are passed on.
-#' @param scale integer; used to scale condensed tree based on the graphics
-#' device. Lower scale results in wider colored trees lines.
-#' The default `'suggest'` sets scale to the number of clusters.
-#' @param gradient character vector; the colors to build the condensed tree
-#' coloring with.
+#' @param scale numeric; factor used to scale the width of the bars in the
+#'    condensed tree, which show the number of points in each cluster. The bar
+#'    widths are multiplied by `scale` (and divided by the number of clusters),
+#'    so larger values draw wider bars. The default is 1.
+#' @param gradient the color palette for the cluster bars in the condensed
+#'    tree. The default is the viridis palette. It can be a character
+#'    vector with at least two colors, the name of a palette available in
+#'    [grDevices::hcl.colors()] (e.g., `"plasma"`), or a function that takes the number
+#'    of colors and returns a vector of colors (e.g., a palette created with
+#'    [grDevices::colorRampPalette()]). The colors are interpolated to
+#'    a continuous ramp. The first color represents 0 points and the last color
+#'    represents all points in the data set.
 #' @param show_flat logical; whether to draw boxes indicating the most stable
 #' clusters.
-#' @param coredist numeric vector with precomputed core distances (optional).
 #'
 #' @return `hdbscan()` returns object of class `hdbscan` with the following components:
 #' \item{cluster }{A integer vector with cluster assignments. Zero indicates
@@ -169,7 +192,7 @@
 #' \item{membership_prob }{The probability or individual stability of a
 #' point within its clusters. Between 0 and 1.}
 #' \item{outlier_scores }{The GLOSH outlier score of each point. }
-#' \item{coredist }{ The core distance of each data point (see `coredist()`).}
+#' \item{coredist }{ The core distance of each data point (see [coredist()]).}
 #' \item{hc }{An [hclust] object of the HDBSCAN hierarchy (the single-linkage
 #' hierarchy of the minimum spanning tree of the mutual reachability
 #' distances before condensing). It also stores the used `minPts` value
@@ -178,10 +201,6 @@
 #' `gen_hdbscan_tree = TRUE`.}
 #' \item{simplified_tree }{ A [dendrogram] of the simplified hierarchy.
 #' Only present if `gen_simplified_tree = TRUE`.}
-#'
-#' `coredist()` returns a vector with the core distance for each data point.
-#'
-#' `mrdist()` returns a [dist] object containing pairwise mutual reachability distances.
 #'
 #' @author Matt Piekenbrock
 #' @author Claudia Malzer (added cluster_selection_epsilon)
@@ -220,56 +239,32 @@
 #' clplot(moons, res)
 #'
 #' ## Example for HDBSCAN(e) using cluster_selection_epsilon
-#' # data with clusters of various densities.
-#' X <- data.frame(
-#'  x = c(
-#'   0.08, 0.46, 0.46, 2.95, 3.50, 1.49, 6.89, 6.87, 0.21, 0.15,
-#'   0.15, 0.39, 0.80, 0.80, 0.37, 3.63, 0.35, 0.30, 0.64, 0.59, 1.20, 1.22,
-#'   1.42, 0.95, 2.70, 6.36, 6.36, 6.36, 6.60, 0.04, 0.71, 0.57, 0.24, 0.24,
-#'   0.04, 0.04, 1.35, 0.82, 1.04, 0.62, 0.26, 5.98, 1.67, 1.67, 0.48, 0.15,
-#'   6.67, 6.67, 1.20, 0.21, 3.99, 0.12, 0.19, 0.15, 6.96, 0.26, 0.08, 0.30,
-#'   1.04, 1.04, 1.04, 0.62, 0.04, 0.04, 0.04, 0.82, 0.82, 1.29, 1.35, 0.46,
-#'   0.46, 0.04, 0.04, 5.98, 5.98, 6.87, 0.37, 6.47, 6.47, 6.47, 6.67, 0.30,
-#'   1.49, 3.21, 3.21, 0.75, 0.75, 0.46, 0.46, 0.46, 0.46, 3.63, 0.39, 3.65,
-#'   4.09, 4.01, 3.36, 1.43, 3.28, 5.94, 6.35, 6.87, 5.60, 5.99, 0.12, 0.00,
-#'   0.32, 0.39, 0.00, 1.63, 1.36, 5.67, 5.60, 5.79, 1.10, 2.99, 0.39, 0.18
-#'   ),
-#'  y = c(
-#'   7.41, 8.01, 8.01, 5.44, 7.11, 7.13, 1.83, 1.83, 8.22, 8.08,
-#'   8.08, 7.20, 7.83, 7.83, 8.29, 5.99, 8.32, 8.22, 7.38, 7.69, 8.22, 7.31,
-#'   8.25, 8.39, 6.34, 0.16, 0.16, 0.16, 1.66, 7.55, 7.90, 8.18, 8.32, 8.32,
-#'   7.97, 7.97, 8.15, 8.43, 7.83, 8.32, 8.29, 1.03, 7.27, 7.27, 8.08, 7.27,
-#'   0.79, 0.79, 8.22, 7.73, 6.62, 7.62, 8.39, 8.36, 1.73, 8.29, 8.04, 8.22,
-#'   7.83, 7.83, 7.83, 8.32, 8.11, 7.69, 7.55, 7.20, 7.20, 8.01, 8.15, 7.55,
-#'   7.55, 7.97, 7.97, 1.03, 1.03, 1.24, 7.20, 0.47, 0.47, 0.47, 0.79, 8.22,
-#'   7.13, 6.48, 6.48, 7.10, 7.10, 8.01, 8.01, 8.01, 8.01, 5.99, 8.04, 5.22,
-#'   5.82, 5.14, 4.81, 7.62, 5.73, 0.55, 1.31, 0.05, 0.95, 1.59, 7.99, 7.48,
-#'   8.38, 7.12, 2.01, 1.40, 0.00, 9.69, 9.47, 9.25, 2.63, 6.89, 0.56, 3.11
-#'  )
-#' )
+#' # data with clusters of various densities (Malzer and Baum, 2020).
+#' data(epsilon_data)
 #'
 #' ## HDBSCAN splits one cluster
-#' hdb <- hdbscan(X, minPts = 3)
+#' hdb <- hdbscan(epsilon_data, minPts = 3)
 #' plot(hdb, show_flat = TRUE)
-#' hullplot(X, hdb, main = "HDBSCAN")
+#' hullplot(epsilon_data, hdb, main = "HDBSCAN")
 #'
 #' ## DBSCAN* marks the least dense cluster as outliers
-#' db <- dbscan(X, eps = 1, minPts = 3, borderPoints = FALSE)
-#' hullplot(X, db, main = "DBSCAN*")
+#' db <- dbscan(epsilon_data, eps = 1, minPts = 3, borderPoints = FALSE)
+#' hullplot(epsilon_data, db, main = "DBSCAN*")
 #'
 #' ## HDBSCAN(e) mixes HDBSCAN AND DBSCAN* to find all clusters
-#' hdbe <- hdbscan(X, minPts = 3, cluster_selection_epsilon = 1)
+#' hdbe <- hdbscan(epsilon_data, minPts = 3, cluster_selection_epsilon = 1)
 #' plot(hdbe, show_flat = TRUE)
-#' hullplot(X, hdbe, main = "HDBSCAN(e)")
+#' hullplot(epsilon_data, hdbe, main = "HDBSCAN(e)")
 #'
 #' ## Manually perform the steps of HDBSCAN
-#' d <- mrdist(X, minPts = 3)
-#' mst_hc <- mst_dist(d)
+#' d <- mrdist(epsilon_data, minPts = 3)
+#' mst_hc <- mst_hclust(d)
 #' cl <- extractFOSC(mst_hc)
-#' hullplot(X, cl$cluster, main = "HDBSCAN")
+#' hullplot(epsilon_data, cl$cluster, main = "HDBSCAN")
 #' @export
 hdbscan <- function(x,
-                    minPts,
+                    minPts = 5,
+                    min_cluster_size = minPts,
                     cluster_selection_epsilon = 0.0,
                     gen_hdbscan_tree = FALSE,
                     gen_simplified_tree = FALSE,
@@ -291,7 +286,7 @@ hdbscan <- function(x,
     cat("Constructing the minimum spanning tree...\n")
   }
   if (inherits(x, "dist")) {
-    hc <- mst_dist(mrdist(x, minPts, coredist = coredist))
+    hc <- mst_hclust(mrdist(x, minPts, coredist = coredist))
   } else {
     ## data matrix: no n x n distance matrix is needed
     hc <- mst_mrdist(x, minPts, coredist = coredist)
@@ -306,7 +301,7 @@ hdbscan <- function(x,
 
   # this is the same as extractFOCS(hc, minPts=minPts, cluster_selection_epsilon = cluster_selection_epsilon)
   # but it also computes GLOSH scores.
-  res <- computeStability(hc, minPts, compute_glosh = TRUE)
+  res <- computeStability(hc, min_cluster_size, compute_glosh = TRUE)
   res <- extractUnsupervised(res, cluster_selection_epsilon = cluster_selection_epsilon)
 
   cl <- attr(res, "cluster")
@@ -396,22 +391,32 @@ print.hdbscan <- function(x, ...) {
 
 #' @rdname hdbscan
 #' @param leaflab a string specifying how leaves are labeled (see [stats::plot.dendrogram()]).
-#' @param ylab the label for the y axis.
+#' @param ylab the label for the y axis. The default is the value of `yscale`.
+#' @param yscale character; what the y axis of the condensed tree shows:
+#'    `"eps"` (the default) shows the distance at which clusters split or lose
+#'    points and `"lambda"` shows its inverse, \eqn{\lambda = 1/\epsilon}.
+#' @param colorbar logical; show a color bar (legend) that maps the colors of
+#'    the `gradient` to the number of points in a cluster?
 #' @param main Title of the plot.
 #' @export
 plot.hdbscan <-
   function(x,
-           scale = "suggest",
-           gradient = c("yellow", "red"),
+           scale = 1,
+           gradient = grDevices::hcl.colors(100, palette = "viridis"),
            show_flat = FALSE,
            main = "HDBSCAN*",
-           ylab = "eps value",
+           ylab = NULL,
            leaflab = "none",
+           yscale = "eps",
+           colorbar = TRUE,
            ...) {
     ## Logic checks
-    if (!(scale == "suggest" ||
-          scale > 0)) {
-      stop("scale parameter must be greater than 0.")
+    if (scale == "suggest") {
+      scale <- 1
+    }
+
+    if (!(.validate_nonnegative_scalar(scale) && scale > 0)) {
+      stop("scale parameter must be numeric scaler greater than 0.")
     }
 
     ## Main information needed
@@ -430,11 +435,36 @@ plot.hdbscan <-
         leaves_only = TRUE
       ))
 
+    #  y scale: eps or lambda
+    yscale <- match.arg(yscale, choices = c("eps", "lambda"))
+    ylab <- ylab %||% yscale
+
+    h <- numeric()
+    invisible(dendrapply(dend, function(node) {
+      h <<- c(h, attr(node, "height"))   # leaves without a height add nothing
+      node
+    }))
+
     scale <- ifelse(scale == "suggest", nclusters, nclusters / scale)
 
-    ## Color variables
-    col_breaks <- seq(0, length(x$cluster) + nclusters, by = nclusters)
-    gcolors <- grDevices::colorRampPalette(gradient)(length(col_breaks))
+
+    if (yscale == "eps") {
+      y_scale_eps <- pretty(c(0, max(h)))
+      y_scale <- y_scale_eps
+    } else {
+      h <- h[h > 0]
+      h <- 1 / h
+      y_scale <- pretty(c(0, max(h)))
+      y_scale_eps <- 1 / y_scale
+    }
+
+    ## Color function: continuous mapping of the number of points (0 to
+    ## npoints) to the colors in gradient
+    color_ramp <- grDevices::colorRamp(.as_gradient(gradient))
+    points_to_color <- function(n) {
+      grDevices::rgb(color_ramp(pmin(pmax(n / npoints, 0), 1)),
+                     maxColorValue = 255)
+    }
 
     ## Depth-first search to recursively plot rectangles
     eps_dfs <- function(dend, index, parent_height, scale) {
@@ -461,25 +491,26 @@ plot.hdbscan <-
       xleft <- coord[[1]] - normalize(widths) / scale
       xright <- coord[[1]] + normalize(widths) / scale
 
-      ## Top is always parent height, bottom is when the points died
-      ## Minor adjustment made if at the root equivalent to plot.dendrogram(edge.root=T)
-      if (cl_key == "0") {
-        ytop <-
-          rep(hd_info[[cl_key]]$eps_birth + 0.0625 * hd_info[[cl_key]]$eps_birth,
-              length(widths))
-        ybottom <- rep(hd_info[[cl_key]]$eps_death, length(widths))
-      } else {
-        ytop <- rep(parent_height, length(widths))
-        ybottom <-
-          c(
-            sort(hd_info[[cl_key]]$eps, decreasing = TRUE),
-            rep(hd_info[[cl_key]]$eps_death, hd_info[[cl_key]]$n_children)
-          )
-      }
+      ## Segments are horizontal slabs: each one starts where the points left
+      ## the cluster and ends where the segment above starts, so they do not
+      ## overlap. The top is the parent height. Minor adjustment made if at the
+      ## root equivalent to plot.dendrogram(edge.root=T)
+      ybottom <-
+        c(
+          sort(hd_info[[cl_key]]$eps, decreasing = TRUE),
+          rep(hd_info[[cl_key]]$eps_death, hd_info[[cl_key]]$n_children)
+        )
+      top <- if (cl_key == "0")
+        hd_info[[cl_key]]$eps_birth + 0.0625 * hd_info[[cl_key]]$eps_birth
+      else
+        parent_height
+      ytop <- if (length(ybottom) > 0L)
+        c(top, ybottom[-length(ybottom)])
+      else
+        numeric(0)
 
       ## Draw the rectangles
-      rect_color <-
-        gcolors[.bincode(length(widths), breaks = col_breaks)]
+      rect_color <- points_to_color(widths)
       graphics::rect(
         xleft = xleft,
         xright = xright,
@@ -539,6 +570,17 @@ plot.hdbscan <-
       }
     }
 
+    ## Condensed tree on the left (82% of the width), color bar on the right.
+    ## This uses par(fig) instead of layout() because layout() fails with
+    ## "invalid graphics state" on some devices (e.g., when knitting vignettes).
+    if (colorbar) {
+      op <- par(c("fig", "mar", "new"))
+      on.exit(par(op), add = TRUE)
+      mar <- op$mar
+      op_din <- par("din")[1]
+      par(fig = c(0, 0.82, 0, 1), mar = c(mar[1], mar[2], mar[3], 1), new = FALSE)
+    }
+
     ## Run the recursive plotting. This calls stats::plot.dendrogram()
     plot(
       dend,
@@ -546,51 +588,64 @@ plot.hdbscan <-
       main = main,
       ylab = ylab,
       leaflab = leaflab,
+      yaxt = "n",
       ...
     )
+
+    graphics::axis(2, at = y_scale_eps, labels = y_scale, xpd = NA)
+
     eps_dfs(dend,
             index = 1,
             parent_height = 0,
             scale = scale)
+
+    if (colorbar) {
+      ## panel width in lines of text; shrink margins on small devices
+      w <- 0.18 * op_din / par("csi")
+      m <- min(1, w / 4)
+      par(fig = c(0.82, 1, 0, 1), mar = c(mar[1], 0.5 * m, mar[3], 3.5 * m), new = TRUE)
+      .plot_colorbar(points_to_color, max = npoints, label = "points")
+    }
+
     return(invisible(x))
   }
 
-#' @rdname hdbscan
-#' @export
-coredist <- function(x, minPts, ...)
-  kNNdist(x, k = minPts - 1, ...)
-
-#' @rdname hdbscan
-#' @export
-mrdist <- function(x, minPts, coredist = NULL) {
-  if (is.null(coredist)) {
-    if (missing(minPts))
-      stop("minPts is required if coredist is not specified.")
-    minPts <- .validate_integer_scalar(minPts, "minPts", min = 2)
+# Convert the gradient parameter of plot.hdbscan() into a vector of colors.
+# It can be a vector of colors, the name of an hcl.colors() palette, or a
+# function that takes the number of colors.
+.as_gradient <- function(gradient) {
+  if (is.function(gradient)) {
+    gradient <- gradient(100L)
+  } else if (is.character(gradient) &&
+             length(gradient) == 1L &&
+             tolower(gradient) %in% tolower(grDevices::hcl.pals())) {
+    gradient <- grDevices::hcl.colors(100L, palette = gradient)
   }
 
-  if (inherits(x, "dist")) {
-    .check_dist(x)
-    x_dist <- x
-  } else {
-    x_dist <- dist(x,
-                   method = "euclidean",
-                   diag = FALSE,
-                   upper = FALSE)
-  }
+  if (!is.character(gradient) || length(gradient) < 2L || anyNA(gradient))
+    stop(
+      "gradient needs to be a vector with at least two colors, the name of ",
+      "an hcl.colors() palette, or a function that returns colors."
+    )
+  gradient
+}
 
-  if (is.null(coredist)) {
-    coredist <- coredist(x, minPts)
-  }
+# Draw a vertical color bar in the current plot panel (used by plot.hdbscan()
+# in the second panel of a layout). `color_fun` maps values between 0 and `max`
+# to colors.
+.plot_colorbar <- function(color_fun, max, label = "", n = 100L) {
+  values <- seq(0, max, length.out = n)
 
-  # mr_dist <- as.vector(pmax(as.dist(outer(coredist, coredist, pmax)), x_dist))
-  # much faster in C++
-  mr_dist <- mrd(x_dist, coredist)
-  class(mr_dist) <- "dist"
-  attr(mr_dist, "Size") <- attr(x_dist, "Size")
-  attr(mr_dist, "Labels") <- attr(x_dist, "Labels")
-  attr(mr_dist, "Diag") <- FALSE
-  attr(mr_dist, "Upper") <- FALSE
-  attr(mr_dist, "method") <- paste0("mutual reachability (", attr(x_dist, "method"), ")")
-  mr_dist
+  graphics::image(
+    x = c(0, 1),
+    y = values,
+    z = matrix(values, nrow = 1),
+    col = color_fun(values),
+    axes = FALSE,
+    xlab = "",
+    ylab = ""
+  )
+  graphics::axis(4, las = 1)
+  graphics::box()
+  graphics::mtext(label, side = 4, line = 2.5)
 }

@@ -1,14 +1,23 @@
-## -----------------------------------------------------------------------------
+## ----setup, include=FALSE-----------------------------------------------------
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 6,
+  fig.height = 4
+)
+library(dbscan)
+
+## ----fig.height=6-------------------------------------------------------------
 library("dbscan")
 data("moons")
-plot(moons, pch=20)
+plot(moons, pch=20, asp = 1)
 
 ## -----------------------------------------------------------------------------
   cl <- hdbscan(moons, minPts = 5)
   cl
 
-## -----------------------------------------------------------------------------
- plot(moons, col=cl$cluster+1, pch=20)
+## ----clust, fig.height = 6----------------------------------------------------
+ plot(moons, col=cl$cluster+1, pch=20, asp = 1)
 
 ## -----------------------------------------------------------------------------
 cl$hc
@@ -56,17 +65,17 @@ print(cl$cluster_scores)
 ## -----------------------------------------------------------------------------
   head(cl$membership_prob)
 
-## -----------------------------------------------------------------------------
-  plot(moons, col=cl$cluster+1, pch=21)
+## ----membership, fig.height = 6-----------------------------------------------
+  plot(moons, col=cl$cluster+1, pch=21, asp = 1)
   colors <- mapply(function(col, i) adjustcolor(col, alpha.f = cl$membership_prob[i]), 
                    palette()[cl$cluster+1], seq_along(cl$cluster))
   points(moons, col=colors, pch=20)
 
-## -----------------------------------------------------------------------------
+## ----glosh, fig.height = 6----------------------------------------------------
   top_outliers <- order(cl$outlier_scores, decreasing = TRUE)[1:10]
   colors <- mapply(function(col, i) adjustcolor(col, alpha.f = cl$outlier_scores[i]), 
                    palette()[cl$cluster+1], seq_along(cl$cluster))
-  plot(moons, col=colors, pch=20)
+  plot(moons, col=colors, pch=20, asp = 1)
   text(moons[top_outliers, ], labels = top_outliers, pos=3)
 
 ## -----------------------------------------------------------------------------

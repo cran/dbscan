@@ -7,7 +7,7 @@ knitr::opts_chunk$set(
 )
 library(dbscan)
 
-## ----data---------------------------------------------------------------------
+## ----data, fig.height = 6, fig.width=5----------------------------------------
 set.seed(4)
 
 regular <- rbind(
@@ -31,72 +31,52 @@ plot(
 )
 
 ## ----helper-------------------------------------------------------------------
-plot_scores <- function(x, score, main, n = 8) {
-  size <- 0.5 + 2.5 * (score - min(score)) / diff(range(score))
+plot_scores <- function(x, score, n = 8, ...) {
   top <- order(score, decreasing = TRUE)[seq_len(n)]
-  plot(x, pch = 19, col = "grey65", asp = 1, main = main,
-       xlab = "x1", ylab = "x2")
+
+  # scale between the median and the n-th largest score
+  lo <- median(score)
+  hi <- score[top[n]]
+  scaled <- if (hi > lo) pmin(pmax((score - lo) / (hi - lo), 0), 1) else 0 * score
+  size <- 0.4 + 2.6 * scaled^2
+
+  plot(x, pch = 19, col = "grey65",
+       xlab = "x1", ylab = "x2", ...)
   points(x, pch = 1, col = "red3", cex = size, lwd = 1.5)
   text(x[top, , drop = FALSE], labels = top, pos = 3, cex = 0.7)
   invisible(top)
 }
 
-## ----point-density------------------------------------------------------------
-frequency <- pointdensity(x, eps = 0.45, type = "frequency")
+## ----density-scale------------------------------------------------------------
+kNNdistplot(x, minPts = 5)
+abline(h = 0.6, col = "red3", lty = 2)
+
+## ----point-density, fig.height = 6, fig.width=5-------------------------------
+frequency <- pointdensity(x, eps = 0.7, type = "frequency")
 summary(frequency)
 
 # Reverse the sign so that larger values consistently mean more unusual.
 density_score <- -frequency
-plot_scores(x, density_score, "Low fixed-radius density")
+plot_scores(x, density_score, main = "Low fixed-radius density", asp = 1)
 
-## ----density-scale------------------------------------------------------------
-d9 <- sort(kNNdist(x, k = 9))
-plot(
-  d9,
-  type = "l",
-  xlab = "Observations sorted by 9-NN distance",
-  ylab = "9-NN distance",
-  main = "Neighborhood distances"
-)
-abline(h = 0.45, col = "red3", lty = 2)
-
-## ----lof----------------------------------------------------------------------
-lof_score <- lof(x, minPts = 10)
+## ----lof, fig.height = 6, fig.width=5-----------------------------------------
+lof_score <- lof(x, minPts = 5)
 summary(lof_score)
-plot_scores(x, lof_score, "Local Outlier Factor (minPts = 10)")
+plot_scores(x, lof_score, main = "Local Outlier Factor (minPts = 5)", asp = 1)
 
-## ----lof-sensitivity----------------------------------------------------------
-minpts <- c(5, 10, 20, 40)
-lof_scores <- sapply(minpts, function(m) lof(x, minPts = m))
-colnames(lof_scores) <- paste0("minPts_", minpts)
+## -----------------------------------------------------------------------------
+which(lof_score> 2)
 
-# How many of the top 12 from minPts = 10 remain in each top-12 list?
-reference <- order(lof_scores[, "minPts_10"], decreasing = TRUE)[1:12]
-data.frame(
-  minPts = minpts,
-  overlap = apply(lof_scores, 2, function(s)
-    length(intersect(reference, order(s, decreasing = TRUE)[1:12])))
-)
-
-## ----glosh--------------------------------------------------------------------
-glosh_score <- glosh(x, k = 10)
+## ----glosh, fig.height = 6, fig.width=5---------------------------------------
+glosh_score <- glosh(x, k = 5)
 summary(glosh_score)
-plot_scores(x, glosh_score, "GLOSH (k = 10)")
+plot_scores(x, glosh_score, main = "GLOSH (k = 5)")
 
-## ----hdbscan------------------------------------------------------------------
-hdb <- hdbscan(x, minPts = 10)
-all.equal(hdb$outlier_scores, glosh_score)
-
-head(data.frame(
-  cluster = hdb$cluster,
-  membership = hdb$membership_prob,
-  outlier_score = hdb$outlier_scores
-))
-
-## ----glosh-hclust-------------------------------------------------------------
+## ----glosh-hclust, fig.height = 6, fig.width=5--------------------------------
 hc <- hclust(dist(x), method = "single")
-glosh_from_hierarchy <- glosh(hc, k = 10)
+glosh_from_hierarchy <- glosh(hc, k = 5)
 summary(glosh_from_hierarchy)
+plot_scores(x, glosh_from_hierarchy, main = "GLOSH (single-link HC, k = 5)")
 
 ## ----candidates---------------------------------------------------------------
 top_n <- function(score, n)
@@ -112,8 +92,8 @@ candidates
 # Evaluation is possible because this simulated example has labels.
 sapply(candidates, function(i) sum(known_outlier[i]))
 
-## ----dbscan-noise-------------------------------------------------------------
-db <- dbscan(x, eps = 0.45, minPts = 10)
+## ----dbscan-noise, fig.height = 6, fig.width=5--------------------------------
+db <- dbscan(x, eps = 0.7, minPts = 5, borderPoints = TRUE)
 table(noise = db$cluster == 0, known_outlier)
 
 plot(
@@ -122,6 +102,8 @@ plot(
   pch = ifelse(db$cluster == 0, 4, 19),
   asp = 1,
   xlab = "x1", ylab = "x2",
-  main = "DBSCAN clusters and noise"
+  main = "DBSCAN noise points"
 )
+
+which(db$cluster == 0)
 

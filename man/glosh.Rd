@@ -10,7 +10,9 @@ glosh(x, k = 4, ...)
 \arguments{
 \item{x}{an \link{hclust} object, data matrix, or \link{dist} object.}
 
-\item{k}{size of the neighborhood.}
+\item{k}{size of the neighborhood. It corresponds to \code{minPts} in \code{\link[=hdbscan]{hdbscan()}}
+(the point itself is included), so \code{glosh(x, k)} gives the same scores as
+\code{hdbscan(x, minPts = k)$outlier_scores}.}
 
 \item{...}{further arguments are passed on to \code{\link[=kNN]{kNN()}}.}
 }
@@ -93,9 +95,11 @@ Other Outlier Detection Functions:
 \code{\link[=pointdensity]{pointdensity()}}
 
 Other HDBSCAN functions:
+\code{\link[=coredist]{coredist()}},
 \code{\link[=extractFOSC]{extractFOSC()}},
 \code{\link[=hdbscan]{hdbscan()}},
-\code{\link[=mst_dist]{mst_dist()}}
+\code{\link[=mst_hclust]{mst_hclust()}},
+\code{\link[=mst_order]{mst_order()}}
 }
 \author{
 Matt Piekenbrock

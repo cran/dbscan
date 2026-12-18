@@ -36,6 +36,12 @@
 #' not limit the neighborhood size and gives the complete reachability
 #' structure.
 #'
+#' OPTICS calculates reachability distances on the fly and does not need a
+#' distance matrix. The matrix of all pairwise reachability distances
+#' `rd(p, o) = max(coredist(p), d(p, o))` can be calculated with [reachdist()]
+#' (see also [coredist()]), e.g., to inspect or teach the algorithm on
+#' small data sets.
+#'
 #' OPTICS linearly orders the data points such that points which are spatially
 #' closest become neighbors in the ordering. The closest analog to this
 #' ordering is dendrogram in single-link hierarchical clustering. The algorithm
@@ -123,7 +129,7 @@
 #' core distance of a point is the distance to its (`minPts - 1`)-th nearest
 #' neighbor (`minPts` includes the point itself). It is used to calculate the
 #' reachability distances and controls the smoothness of the reachability
-#' plot. Default is 5 points.
+#' plot. The default of 5 is a common starting point.
 #' @param eps_cl Threshold to identify clusters (`eps_cl <= eps`).
 #' @param xi Steepness threshold between 0 and 1 (exclusive) to identify
 #' clusters hierarchically using the Xi method.
@@ -161,7 +167,7 @@
 #' found in the OPTICS ordering. }
 #'
 #' @author Michael Hahsler and Matthew Piekenbrock
-#' @seealso [reachability], [dbscan()], [hdbscan()].
+#' @seealso [reachability], [coredist()], [reachdist()], [dbscan()], [hdbscan()], [mrdist()].
 #'
 #' @references Mihael Ankerst, Markus M. Breunig, Hans-Peter Kriegel, Joerg
 #' Sander (1999). OPTICS: Ordering Points To Identify the Clustering Structure.
@@ -201,25 +207,45 @@
 #' plot(x, col = "grey", pch = 19, asp = 1)
 #' polygon(x[res$order, ])
 #'
+#' ### The MST as a single-linkage hierarchy has the OPTICS order as its leaf
+#' ### order. It can be shown upside down below the reachability plot.
+#' hc <- mst_hclust(reachdist(x, minPts = 10))
+#' n <- nrow(x)
+#'
+#' layout(matrix(1:2, 2))
+#' par(mar = c(0.5, 4, 3, 1))
+#' plot(res, xlim = c(0.5, n + 0.5), xaxs = "i", xaxt = "n", xlab = "")
+#' par(mar = c(3, 4, 0.5, 1))
+#' plot(as.dendrogram(hc), leaflab = "none",
+#'      xlim = c(0.5, n + 0.5), xaxs = "i",
+#'      ylim = rev(range(hc$height)), yaxs = "i", ylab = "Merge height",
+#'      edgePar = list(lwd = 0.5))
+#'
+#' # reset the plot layout
+#' layout(1)
+#' par(mar = c(5, 4, 4, 2) + 0.1)
+#'
 #' ### extract a DBSCAN clustering by cutting the reachability plot at eps_cl
 #' res <- extractDBSCAN(res, eps_cl = .065)
 #' res
 #'
 #' plot(res)  ## black is noise
-#' hullplot(x, res, asp = 1)
+#' plot(res, lwd = 2, lend = 0)
+#'
+#' hullplot(x, res)
 #'
 #' ### re-cut at a higher eps threshold
 #' res <- extractDBSCAN(res, eps_cl = .07)
 #' res
 #' plot(res)
-#' hullplot(x, res, asp = 1)
+#' hullplot(x, res)
 #'
 #' ### extract hierarchical clustering of varying density using the Xi method
 #' res <- extractXi(res, xi = 0.01)
 #' res
 #'
-#' plot(res)
-#' hullplot(x, res, asp = 1)
+#' plot(res, lwd =2)
+#' hullplot(x, res)
 #'
 #' # Xi cluster structure
 #' res$clusters_xi
@@ -415,8 +441,7 @@ plot.optics <-
            col = NULL,
            ...) {
 
-    if (is.null(col))
-        col <- x$cluster[x$order] + 1L
+    col <- col %||% (x$cluster[x$order] + 1L)
 
     # OPTICS cluster extraction methods
     if (inherits(x$cluster, "xics") ||

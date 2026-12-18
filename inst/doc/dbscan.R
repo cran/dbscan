@@ -13,7 +13,7 @@ library(dbscan)
 ## ----load-package-------------------------------------------------------------
 library(dbscan)
 
-## ----data---------------------------------------------------------------------
+## ----data, fig.height=6-------------------------------------------------------
 data("moons")
 x <- as.matrix(moons)
 
@@ -31,7 +31,7 @@ head(cl$cluster)
 clustered <- transform(moons, cluster = factor(cl$cluster))
 head(clustered)
 
-## ----plot-dbscan--------------------------------------------------------------
+## ----plot-dbscan, fig.height=6------------------------------------------------
 plot(
   x,
   col = cl$cluster + 1L,
@@ -71,7 +71,7 @@ new_points <- rbind(
 
 predict(cl, newdata = new_points, data = x)
 
-## ----hdbscan------------------------------------------------------------------
+## ----hdbscan, fig.height=6----------------------------------------------------
 hdb <- hdbscan(x, minPts = 5)
 hdb
 

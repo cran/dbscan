@@ -1,3 +1,30 @@
+# dbscan 1.3.1 (2026-12-17)
+
+## New features
+* Added `leader()`, a fast implementation of leader clustering.
+* Added the datasets `clusterable_data` and `epsilon_data`.
+* Added `reachdist()` for pairwise OPTICS reachability distances.
+* Added `mst_order()`.
+* `hdbscan()` gained the parameter `min_cluster_size` to
+  decouple the minimum cluster size used for stability calculation.
+  
+## Changes
+* `minPts` now has the default 5 in all functions. 
+* `mst_dist()` was renamed to `mst_hclust()` (`mst_dist()` is deprecated). 
+* `hullplot()` and `clplot()` gained the parameter `asp` with the default 1 so
+  distances are easier to judge.
+* `plot()` for `hdbscan` objects gained the parameter `yscale` to show the
+  y-axis of the condensed tree as `"eps"` (default) or as
+  `"lambda"` (1/eps). The `scale` parameter now defaults to 1. 
+  The value `"suggest"` is deprecated and is treated as 1.
+
+## Bug fixes
+* The leaf order `hdbscan()` now is the order in which Prim's algorithm adds the
+  objects to the MST. Note: This changes cluster ordering in some algorithms.
+* Fixed integer overflow when indexing long `dist` objects (more than 46,340
+  objects) reported by nicoleannarogowski. 
+
+
 # dbscan 1.3.0 (2026-11-15)
 
 ## Changes
